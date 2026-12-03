@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>小雅的直播间</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: #07080b;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Text", "Microsoft YaHei", sans-serif;
+      color: #fff;
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .viewport-shell {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #06070a;
+    }
+
+    .phone-stage {
+      position: relative;
+      width: 100vw;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: linear-gradient(180deg, #0d0e13 0%, #14221e 48%, #0d1113 100%);
+    }
+    @media (min-width: 641px) {
+      .phone-stage {
+        width: auto;
+        height: 96dvh;
+        aspect-ratio: 9 / 16;
+        border-radius: 24px;
+        box-shadow: 0 24px 90px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.12);
+      }
+    }
+
+    /* ROW 1: Dedicated Header Bar OUTSIDE Video (0% Overlap on Streamer's Face!) */
+    .room-header {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: max(8px, env(safe-area-inset-top, 8px)) 10px 8px;
+      background: #0b0c10;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      z-index: 20;
+    }
+    .host-pill {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      padding: 2px 4px 2px 2px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .host-avatar {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1.5px solid #fe2c55;
+      flex-shrink: 0;
+    }
+    .host-info {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.15;
+      min-width: 0;
+    }
+    .host-name {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .host-likes {
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.72);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .follow-btn {
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: none;
+      background: #fe2c55;
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .follow-btn.done { background: rgba(255, 255, 255, 0.2); }
+
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .chip-btn {
+      padding: 5px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #fff;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ROW 2: 100% Unobstructed 1:1 Square Scene (Bear + Cat + Lemon Cup + Candle) */
+    .upper-video-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      max-height: 55dvh;
+      flex-shrink: 0;
+      background: #0c0a0a url("/api/poster?v=__RUN_ID__") center center / cover no-repeat;
+      border-bottom: 2px solid rgba(254, 44, 85, 0.6);
+      overflow: hidden;
+      transform: translateZ(0);
+      cursor: pointer;
+    }
+    .live-vid {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0;
+      z-index: 1;
+      pointer-events: none;
+      transform: translateZ(0);
+    }
+    .live-vid.under {
+      opacity: 1;
+      z-index: 1;
+    }
+    .live-vid.active {
+      opacity: 1;
+      z-index: 2;
+    }
+
+    /* ROW 3: Dedicated Douyin Live Chat & Input Panel */
+    .lower-chat-panel {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 8px 12px max(10px, env(safe-area-inset-bottom, 10px));
+      gap: 6px;
+      position: relative;
+    }
+
+    .status-strip {
+      min-height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .join-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(109, 85, 255, 0.72), rgba(75, 58, 180, 0.45));
+      font-size: 12px;
+      font-weight: 600;
+      color: #fff;
+      min-width: 0;
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .join-pill.replying {
+      background: linear-gradient(90deg, rgba(254, 44, 85, 0.88), rgba(219, 39, 119, 0.65));
+    }
+    .sound-btn {
+      padding: 4px 11px;
+      border-radius: 999px;
+      border: none;
+      background: #fe2c55;
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .sound-btn.hidden { display: none; }
+
+    .lv-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(129, 140, 248, 0.42);
+      color: #e0e7ff;
+      font-size: 10.5px;
+      font-weight: 800;
+      margin-right: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .lv-badge.vip { background: linear-gradient(90deg, #a855f7, #ec4899); color: #fff; }
+
+    .danmaku-box {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      scrollbar-width: none;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      overscroll-behavior: contain;
+      padding-right: 42px;
+    }
+    .danmaku-box::-webkit-scrollbar { display: none; }
+    .dm-item {
+      align-self: flex-start;
+      max-width: 100%;
+      padding: 5px 10px;
+      border-radius: 12px;
+      background: rgba(0, 0, 0, 0.28);
+      font-size: 13.5px;
+      line-height: 1.36;
+      word-break: break-word;
+    }
+    .dm-user { color: #8ce0ff; font-weight: 600; margin-right: 4px; }
+    .dm-item.gift {
+      background: linear-gradient(90deg, rgba(254, 44, 85, 0.72), rgba(249, 115, 22, 0.55));
+      font-weight: 700;
+    }
+    .dm-item.gift .dm-user { color: #fde047; }
+    .dm-item.anchor {
+      background: rgba(254, 44, 85, 0.28);
+      border: 1px solid rgba(254, 44, 85, 0.42);
+    }
+    .dm-item.anchor .dm-user { color: #ff9eb5; }
+    .dm-item.sys {
+      color: #67e8f9;
+      font-size: 12px;
+      background: rgba(0, 0, 0, 0.22);
+    }
+
+    .quick-row {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+      flex-shrink: 0;
+      padding: 2px 0;
+    }
+    .quick-row::-webkit-scrollbar { display: none; }
+    .quick-chip {
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      color: #f1f5f9;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .quick-chip:active { background: #fe2c55; border-color: #fe2c55; }
+
+    .bottom-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .chat-form {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      height: 40px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 0 5px 0 14px;
+    }
+    .chat-input {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #fff;
+      font-size: 16px;
+      user-select: text;
+    }
+    .chat-input::placeholder { color: rgba(255, 255, 255, 0.52); font-size: 14px; }
+    .send-btn {
+      height: 30px;
+      padding: 0 13px;
+      border-radius: 999px;
+      border: none;
+      background: #fe2c55;
+      color: #fff;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .send-btn:disabled { opacity: 0.5; }
+
+    .circle-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      font-size: 19px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .circle-btn.like { background: rgba(254, 44, 85, 0.28); }
+    .circle-btn.gift-btn { background: rgba(236, 72, 153, 0.28); }
+
+    .gift-drawer {
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      z-index: 50;
+      background: #14151e;
+      border-radius: 18px 18px 0 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 14px 16px calc(max(16px, env(safe-area-inset-bottom, 16px)));
+      transform: translateY(105%);
+      transition: transform 190ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    .gift-drawer.open { transform: translateY(0); }
+    .gift-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .gift-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .gift-card {
+      padding: 10px 6px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      color: #fff;
+    }
+    .gift-card:active { background: rgba(254, 44, 85, 0.35); }
+    .gift-emoji { font-size: 26px; }
+    .gift-title { font-size: 12px; font-weight: 600; }
+    .gift-sub { font-size: 10px; color: rgba(255, 255, 255, 0.6); }
+
+    .hearts-layer {
+      position: absolute;
+      right: 12px;
+      bottom: 58px;
+      width: 56px;
+      height: 220px;
+      pointer-events: none;
+      z-index: 30;
+    }
+    .float-heart {
+      position: absolute;
+      bottom: 0;
+      right: 10px;
+      font-size: 23px;
+      will-change: transform, opacity;
+      animation: riseHeart 1.5s ease-out forwards;
+    }
+    @keyframes riseHeart {
+      0% { transform: translate3d(0, 0, 0) scale(0.6); opacity: 1; }
+      100% { transform: translate3d(var(--dx), -200px, 0) scale(1.0); opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="viewport-shell">
+    <div class="phone-stage">
+      <!-- ROW 1: Dedicated Header Bar (NEVER overlaps video!) -->
+      <header class="room-header">
+        <div class="host-pill">
+          <img class="host-avatar" src="/api/poster?v=__RUN_ID__" alt="小雅" />
+          <div class="host-info">
+            <span class="host-name">小雅 · 深夜连麦</span>
+            <span class="host-likes"><span id="likesNum">1314</span> 热力</span>
+          </div>
+          <button class="follow-btn" id="followBtn" type="button">关注</button>
+        </div>
+
+        <div class="top-right">
+          <button class="chip-btn" id="nickBtn" type="button">✏️ <span id="myNickLabel">哥哥</span></button>
+          <div class="chip-btn">👁️ <span id="viewerNum">1</span></div>
+        </div>
+      </header>
+
+      <!-- ROW 2: 100% Unobstructed Close-Up Pure-Sultry Video (Single-<video> MSE Engine!) -->
+      <div class="upper-video-stage" id="videoTapLayer">
+        <video class="live-vid active" id="vidA" autoplay muted playsinline webkit-playsinline disableRemotePlayback preload="auto"></video>
+        <video class="live-vid" id="vidB" muted playsinline webkit-playsinline disableRemotePlayback preload="auto"></video>
+      </div>
+
+      <!-- ROW 3: Dedicated Douyin Live Chat Panel -->
+      <div class="lower-chat-panel">
+        <div class="status-strip">
+          <div class="join-pill" id="statusBanner">💜 欢迎进入小雅的深夜连麦直播间~</div>
+          <button class="sound-btn" id="unmuteBtn" type="button">🔊 开启声音</button>
+        </div>
+
+        <div class="danmaku-box" id="danmakuBox"></div>
+
+        <div class="quick-row">
+          <button class="quick-chip" data-msg="讲了这么多话渴不渴，快喝口冰柠檬水润润嗓子" type="button">🥤 喝柠檬水</button>
+          <button class="quick-chip" data-msg="旁边睡着的小猫好可爱，小雅摸摸它的头吧" type="button">🐱 摸摸小猫</button>
+          <button class="quick-chip" data-msg="想看小雅跳一段可爱的抖音手势舞" type="button">💃 手势舞</button>
+          <button class="quick-chip" data-msg="后面的白色小熊好可爱，小雅捏捏它耳朵" type="button">🧸 捏小熊</button>
+          <button class="quick-chip" data-msg="给哥哥送一个甜甜的飞吻好不好" type="button">😘 送飞吻</button>
+          <button class="quick-chip" data-msg="好喜欢小雅呀，眨眨眼对哥哥放个电" type="button">😉 眨眼放电</button>
+          <button class="quick-chip" data-msg="小雅声音真好听，轻轻哼两句情歌给我听吗" type="button">🎵 哼两句歌</button>
+        </div>
+
+        <div class="bottom-bar">
+          <form class="chat-form" id="chatForm">
+            <input class="chat-input" id="chatInput" type="text" maxlength="80" autocomplete="off" placeholder="说点什么..." />
+            <button class="send-btn" id="sendBtn" type="submit">发送</button>
+          </form>
+          <button class="circle-btn like" id="likeBtn" type="button" aria-label="点赞">💖</button>
+          <button class="circle-btn gift-btn" id="giftOpenBtn" type="button" aria-label="送礼物">🎁</button>
+        </div>
+
+        <div class="hearts-layer" id="heartsLayer"></div>
+
+        <div class="gift-drawer" id="giftDrawer">
+          <div class="gift-head">
+            <span>🎁 投喂小雅触发专属娇羞感谢</span>
+            <button class="chip-btn" id="giftCloseBtn" type="button">关闭</button>
+          </div>
+          <div class="gift-grid">
+            <button class="gift-card" data-gift="小心心" data-icon="💖" type="button">
+              <span class="gift-emoji">💖</span><span class="gift-title">小心心</span><span class="gift-sub">捧脸甜笑</span>
+            </button>
+            <button class="gift-card" data-gift="粉丝团灯牌" data-icon="💜" type="button">
+              <span class="gift-emoji">💜</span><span class="gift-title">粉丝灯牌</span><span class="gift-sub">温柔撒娇</span>
+            </button>
+            <button class="gift-card" data-gift="微醺红玫瑰" data-icon="🌹" type="button">
+              <span class="gift-emoji">🌹</span><span class="gift-title">红玫瑰</span><span class="gift-sub">脸红比心</span>
+            </button>
+            <button class="gift-card" data-gift="浪漫跑车" data-icon="🏎️" type="button">
+              <span class="gift-emoji">🏎️</span><span class="gift-title">浪漫跑车</span><span class="gift-sub">惊喜感谢大哥</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const vidA = document.getElementById("vidA");
+    const vidB = document.getElementById("vidB");
+    const viewerNumEl = document.getElementById("viewerNum");
+    const likesNumEl = document.getElementById("likesNum");
+    const unmuteBtn = document.getElementById("unmuteBtn");
+    const statusBanner = document.getElementById("statusBanner");
+    const danmakuBox = document.getElementById("danmakuBox");
+    const chatForm = document.getElementById("chatForm");
+    const chatInput = document.getElementById("chatInput");
+    const sendBtn = document.getElementById("sendBtn");
+    const giftDrawer = document.getElementById("giftDrawer");
+    const heartsLayer = document.getElementById("heartsLayer");
+
+    const clientId = "u_" + Math.random().toString(36).slice(2, 10);
+
+    let myNick = (() => {
+      try {
+        return localStorage.getItem("dy_nick") || ("哥哥" + Math.floor(10 + Math.random() * 89));
+      } catch {
+        return "榜一大哥";
+      }
+    })();
+    document.getElementById("myNickLabel").textContent = myNick;
+
+    let audioUnlocked = false;
+    let isTyping = false;
+    let lastState = null;
+    let activeReplyMeta = null;
+    let turboPollUntil = 0;
+    const seenDmIds = new Set();
+
+    // Ready-in-RAM reply segments ({ meta, buf }) — MSE never touches network inside SourceBuffer!
+    const readyReplyQueue = [];
+    let drainingReplies = false;
+
+    // Live smoothness telemetry (exposed on window.__liveDiag for automated QA verification)
+    const diag = {
+      mode: "init",
+      appends: 0,
+      replyAppends: 0,
+      waitingEvents: 0,
+      stalledEvents: 0,
+      errors: [],
+      timelineCursor: 0,
+      currentTime: 0,
+      bufferedRanges: [],
+      droppedFrames: 0,
+    };
+    window.__liveDiag = diag;
+
+    vidA.addEventListener("waiting", () => { diag.waitingEvents += 1; });
+    vidA.addEventListener("stalled", () => { diag.stalledEvents += 1; });
+
+    chatInput.addEventListener("focus", () => { isTyping = true; });
+    chatInput.addEventListener("blur", () => { isTyping = false; });
+
+    function unlockAudio() {
+      audioUnlocked = true;
+      unmuteBtn.classList.add("hidden");
+      vidA.muted = false;
+      vidB.muted = false;
+      vidA.volume = 1.0;
+      vidB.volume = 1.0;
+      vidA.play().catch(() => {});
+    }
+    unmuteBtn.addEventListener("click", unlockAudio);
+    document.getElementById("videoTapLayer").addEventListener("click", () => {
+      giftDrawer.classList.remove("open");
+      if (!audioUnlocked) unlockAudio();
+      else spawnHeart(true);
+    });
+
+    function updateStatusBanner() {
+      let cls = "join-pill";
+      let txt = `💜 ${myNick} 加入了直播间 · 发弹幕小雅看着你回答`;
+      if (lastState && !lastState.live) {
+        txt = "✨ 小雅正在整理妆容，马上开播…";
+      } else if (activeReplyMeta && activeReplyMeta.speech) {
+        cls = "join-pill replying";
+        const tag = activeReplyMeta.reply_to_user ? `🎙️ 回复 @${activeReplyMeta.reply_to_user}：` : "🎙️ 小雅：";
+        txt = `${tag}${activeReplyMeta.speech}`;
+      } else if (lastState && lastState.currently_replying) {
+        cls = "join-pill replying";
+        txt = `💭 小雅看到 @${lastState.currently_replying.user} 的弹幕啦，正在开口…`;
+      } else if (readyReplyQueue.length > 0) {
+        cls = "join-pill replying";
+        txt = `💭 小雅马上开口回答…`;
+      }
+      if (statusBanner.className !== cls) statusBanner.className = cls;
+      if (statusBanner.textContent !== txt) statusBanner.textContent = txt;
+    }
+
+    // Drain any newly rendered reply clips into RAM ArrayBuffers immediately (even while user is typing!)
+    async function drainUnseenReplies() {
+      if (drainingReplies) return;
+      drainingReplies = true;
+      try {
+        while (true) {
+          const r = await fetch(`/api/next_reply?cid=${encodeURIComponent(clientId)}`, { cache: "no-store" });
+          if (!r.ok) break;
+          const d = await r.json();
+          if (!d.has_reply || !d.clip) break;
+          const meta = d.clip;
+          const binResp = await fetch(meta.url);
+          if (!binResp.ok) break;
+          const buf = await binResp.arrayBuffer();
+          readyReplyQueue.push({ meta, buf });
+          updateStatusBanner();
+          if (typeof window.__wakeMsePump === "function") window.__wakeMsePump();
+        }
+      } catch (e) {
+        diag.errors.push(String(e));
+      } finally {
+        drainingReplies = false;
+      }
+    }
+
+    // =========================================================================
+    // ENGINE 1 (PRIMARY): Single-<video> W3C MSE Gapless Streamer (Zero Decoder Reset!)
+    // =========================================================================
+    const MSEClass = window.ManagedMediaSource || window.MediaSource;
+    const DEFAULT_MIME = 'video/mp4; codecs="avc1.4D4028, mp4a.40.2"';
+    const canUseMSE = Boolean(MSEClass && MSEClass.isTypeSupported && MSEClass.isTypeSupported(DEFAULT_MIME));
+
+    function waitUpdateEnd(sb) {
+      return new Promise((resolve) => {
+        if (!sb.updating) return resolve();
+        const done = () => {
+          sb.removeEventListener("updateend", done);
+          sb.removeEventListener("error", done);
+          resolve();
+        };
+        sb.addEventListener("updateend", done, { once: true });
+        sb.addEventListener("error", done, { once: true });
+      });
+    }
+
+    async function startMseGaplessEngine() {
+      diag.mode = "mse";
+      vidB.style.display = "none";
+
+      let idlePool = []; // [{ meta, buf }] — full 5.17s calm serene loops!
+      let bridgeSeg = null; // 1.25s stationary palindrome bridge used ONLY while waiting ~1s for GPU reply!
+      let fullIdleLoaded = false;
+      let idleCursor = 0;
+
+      async function refreshIdlePool() {
+        try {
+          const r = await fetch("/api/idle_pack", { cache: "no-store" });
+          if (!r.ok) return;
+          const d = await r.json();
+          const newPool = [];
+          let newBridge = bridgeSeg;
+          for (const c of d.clips || []) {
+            const existing = idlePool.find((x) => x.meta.clip_id === c.clip_id)
+              || (bridgeSeg && bridgeSeg.meta.clip_id === c.clip_id ? bridgeSeg : null);
+            let loaded = existing;
+            if (!loaded) {
+              const br = await fetch(c.url);
+              if (br.ok) loaded = { meta: c, buf: await br.arrayBuffer() };
+            }
+            if (!loaded) continue;
+            if (c.kind === "bridge") {
+              newBridge = loaded;
+            } else {
+              newPool.push(loaded);
+            }
+          }
+          if (newBridge) bridgeSeg = newBridge;
+          if (newPool.length > 0) {
+            idlePool = newPool;
+            if (d.live && newPool.length >= 2 && newPool[0].meta.kind === "idle") {
+              fullIdleLoaded = true;
+            }
+          }
+        } catch (e) {
+          diag.errors.push("idle_pack:" + String(e));
+        }
+      }
+
+      await refreshIdlePool();
+      const firstMime = (idlePool[0] && idlePool[0].meta.codec_mime) || DEFAULT_MIME;
+
+      const ms = new MSEClass();
+      if (window.ManagedMediaSource && ms instanceof window.ManagedMediaSource) {
+        try {
+          vidA.srcObject = ms;
+        } catch {
+          vidA.src = URL.createObjectURL(ms);
+        }
+      } else {
+        vidA.src = URL.createObjectURL(ms);
+      }
+
+      await new Promise((resolve) => ms.addEventListener("sourceopen", resolve, { once: true }));
+      const sb = ms.addSourceBuffer(MSEClass.isTypeSupported(firstMime) ? firstMime : DEFAULT_MIME);
+      sb.mode = "segments";
+
+      let timelineCursor = 0.0;
+      let mseBusy = false;
+      let startedPlay = false;
+      let lastGcAt = 0.0;
+      const scheduledReplies = []; // [{ start, end, meta }]
+
+      async function appendSeg(seg) {
+        if (mseBusy || sb.updating || ms.readyState !== "open") return false;
+        mseBusy = true;
+        try {
+          const startPts = timelineCursor;
+          const dur = Number(seg.meta.duration_s || 1.25);
+          sb.timestampOffset = startPts;
+          sb.appendBuffer(seg.buf);
+          await waitUpdateEnd(sb);
+          timelineCursor = Math.round((startPts + dur) * 1000000) / 1000000;
+          diag.appends += 1;
+          diag.timelineCursor = timelineCursor;
+          if (seg.meta.kind === "reply") {
+            diag.replyAppends += 1;
+            scheduledReplies.push({ start: startPts, end: timelineCursor, meta: seg.meta });
+          }
+          return true;
+        } catch (e) {
+          diag.errors.push("append:" + String(e));
+          return false;
+        } finally {
+          mseBusy = false;
+        }
+      }
+
+      function nextIdleSeg() {
+        const replyInFlight = Boolean(
+          (lastState && (lastState.currently_replying || lastState.pending_comments > 0)) ||
+          Date.now() < turboPollUntil
+        );
+        if (replyInFlight && bridgeSeg) return bridgeSeg;
+        if (idlePool.length === 0) return bridgeSeg;
+        const item = idlePool[idleCursor % idlePool.length];
+        idleCursor += 1;
+        return item;
+      }
+
+      async function msePump() {
+        if (mseBusy || sb.updating || ms.readyState !== "open") return;
+
+        if (!fullIdleLoaded && lastState && lastState.live) {
+          refreshIdlePool();
+        }
+
+        // Update active reply subtitle synced to exact playback timestamp!
+        const ct = vidA.currentTime || 0;
+        diag.currentTime = Math.round(ct * 1000) / 1000;
+        if (typeof vidA.getVideoPlaybackQuality === "function") {
+          diag.droppedFrames = vidA.getVideoPlaybackQuality().droppedVideoFrames || 0;
+        }
+        const ranges = [];
+        for (let i = 0; i < sb.buffered.length; i++) {
+          ranges.push([
+            Math.round(sb.buffered.start(i) * 1000) / 1000,
+            Math.round(sb.buffered.end(i) * 1000) / 1000,
+          ]);
+        }
+        diag.bufferedRanges = ranges;
+
+        while (scheduledReplies.length > 0 && ct > scheduledReplies[0].end + 0.1) {
+          scheduledReplies.shift();
+        }
+        const nowReply = scheduledReplies.find((r) => ct >= r.start - 0.05 && ct <= r.end);
+        const newActiveMeta = nowReply ? nowReply.meta : null;
+        if (activeReplyMeta !== newActiveMeta) {
+          activeReplyMeta = newActiveMeta;
+          updateStatusBanner();
+        }
+
+        // Catch up if user backgrounded tab for a long time (only when not playing a reply!)
+        if (startedPlay && !nowReply && scheduledReplies.length === 0 && timelineCursor - ct > 10.0) {
+          try { vidA.currentTime = Math.max(0, timelineCursor - 1.1); } catch {}
+        }
+
+        // Periodic SourceBuffer GC so RAM stays <12MB all night
+        if (startedPlay && ct > 18.0 && ct - lastGcAt > 10.0 && !mseBusy && !sb.updating) {
+          mseBusy = true;
+          try {
+            sb.remove(0, ct - 6.0);
+            await waitUpdateEnd(sb);
+            lastGcAt = ct;
+          } catch {}
+          mseBusy = false;
+          return;
+        }
+
+        // Tight 0.80s lookahead -> replies enter within ~0.5s with ZERO decoder reset or self-talk!
+        const lookahead = timelineCursor - ct;
+        const targetAhead = !startedPlay ? 2.2 : 0.80;
+        if (lookahead < targetAhead) {
+          const seg = readyReplyQueue.length > 0 ? readyReplyQueue.shift() : nextIdleSeg();
+          if (seg) {
+            await appendSeg(seg);
+            if (!startedPlay && timelineCursor >= 1.2) {
+              startedPlay = true;
+              vidA.play().catch(() => {});
+            }
+          }
+        }
+        if (startedPlay && vidA.paused && timelineCursor - vidA.currentTime > 0.3) {
+          vidA.play().catch(() => {});
+        }
+      }
+
+      window.__wakeMsePump = () => { msePump(); };
+      await msePump();
+      await msePump();
+      setInterval(msePump, 95);
+    }
+
+    // =========================================================================
+    // ENGINE 2 (FALLBACK ONLY FOR LEGACY WEBVIEWS WITHOUT MSE)
+    // =========================================================================
+    async function startFallbackPlayer() {
+      diag.mode = "fallback_dual";
+      let activeV = vidA;
+      let standbyV = vidB;
+      let busy = false;
+      const idleBlobUrls = [];
+      let idleIdx = 0;
+
+      const r = await fetch("/api/idle_pack", { cache: "no-store" });
+      const d = await r.json();
+      for (const c of d.clips || []) {
+        const b = await (await fetch(c.url)).blob();
+        idleBlobUrls.push({ meta: c, url: URL.createObjectURL(b) });
+      }
+
+      async function playNextSegment() {
+        if (busy) return;
+        busy = true;
+        try {
+          let nextUrl = null;
+          let nextMeta = null;
+          if (readyReplyQueue.length > 0) {
+            const rep = readyReplyQueue.shift();
+            nextMeta = rep.meta;
+            nextUrl = URL.createObjectURL(new Blob([rep.buf], { type: "video/mp4" }));
+            nextMeta._revoke = nextUrl;
+          } else if (idleBlobUrls.length > 0) {
+            const it = idleBlobUrls[idleIdx % idleBlobUrls.length];
+            idleIdx += 1;
+            nextMeta = it.meta;
+            nextUrl = it.url;
+          }
+          if (!nextUrl) return;
+
+          standbyV.muted = !audioUnlocked;
+          standbyV.src = nextUrl;
+          standbyV.load();
+          await new Promise((res) => {
+            if (standbyV.readyState >= 3) return res();
+            const ok = () => { standbyV.removeEventListener("canplaythrough", ok); res(); };
+            standbyV.addEventListener("canplaythrough", ok, { once: true });
+            setTimeout(ok, 800);
+          });
+
+          const prevV = activeV;
+          prevV.classList.remove("active");
+          prevV.classList.add("under");
+          await standbyV.play().catch(() => {});
+          standbyV.classList.add("active");
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            prevV.pause();
+            prevV.classList.remove("under");
+          }));
+          activeV = standbyV;
+          standbyV = prevV;
+          activeReplyMeta = nextMeta.kind === "reply" ? nextMeta : null;
+          updateStatusBanner();
+        } finally {
+          busy = false;
+        }
+      }
+
+      for (const v of [vidA, vidB]) {
+        v.addEventListener("ended", () => { if (v === activeV) playNextSegment(); });
+      }
+      await playNextSegment();
+    }
+
+    if (canUseMSE) {
+      startMseGaplessEngine();
+    } else {
+      startFallbackPlayer();
+    }
+
+    // =========================================================================
+    // ROOM STATE & DANMAKU POLLING (NEVER BLOCKED BY TYPING!)
+    // =========================================================================
+    function hashLevel(name) {
+      let h = 0;
+      for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) & 0xffff;
+      return 8 + (h % 35);
+    }
+
+    function appendDanmaku(dm) {
+      if (seenDmIds.has(dm.id)) return;
+      seenDmIds.add(dm.id);
+      const row = document.createElement("div");
+      row.className = `dm-item ${dm.kind || "chat"}`;
+      if (dm.kind !== "sys" && dm.kind !== "anchor") {
+        const lv = document.createElement("span");
+        const lvNum = hashLevel(dm.user || "u");
+        lv.className = lvNum >= 30 ? "lv-badge vip" : "lv-badge";
+        lv.textContent = `💎 ${lvNum}`;
+        row.appendChild(lv);
+      }
+      const u = document.createElement("span");
+      u.className = "dm-user";
+      u.textContent = dm.kind === "sys" ? "🛡️ 提示：" : `${dm.user}：`;
+      const t = document.createElement("span");
+      t.textContent = dm.text;
+      row.appendChild(u);
+      row.appendChild(t);
+      danmakuBox.appendChild(row);
+      while (danmakuBox.children.length > 25) {
+        danmakuBox.removeChild(danmakuBox.firstChild);
+      }
+      if (!isTyping) {
+        danmakuBox.scrollTop = danmakuBox.scrollHeight;
+      }
+    }
+
+    let pollingNow = false;
+    async function pollState() {
+      if (pollingNow) return;
+      pollingNow = true;
+      try {
+        const r = await fetch(`/api/state?cid=${encodeURIComponent(clientId)}`, { cache: "no-store" });
+        if (!r.ok) return;
+        const st = await r.json();
+        lastState = st;
+        const vStr = String(st.viewers || 1);
+        const lStr = String((st.likes || 520) + 794);
+        if (viewerNumEl.textContent !== vStr) viewerNumEl.textContent = vStr;
+        if (likesNumEl.textContent !== lStr) likesNumEl.textContent = lStr;
+
+        updateStatusBanner();
+        if (st.has_unseen_reply) {
+          drainUnseenReplies();
+        }
+        for (const dm of st.danmaku || []) appendDanmaku(dm);
+      } catch {
+      } finally {
+        pollingNow = false;
+      }
+    }
+
+    // Adaptive polling: 350ms turbo mode right after user sends a comment/gift, 1100ms calm mode otherwise!
+    function scheduleNextPoll() {
+      const delay = Date.now() < turboPollUntil ? 350 : 1100;
+      setTimeout(async () => {
+        await pollState();
+        scheduleNextPoll();
+      }, delay);
+    }
+    pollState();
+    scheduleNextPoll();
+
+    async function sendComment(text) {
+      const clean = (text || "").trim();
+      if (!clean) return;
+      if (!audioUnlocked) unlockAudio();
+      chatInput.value = "";
+      sendBtn.disabled = true;
+      turboPollUntil = Date.now() + 14000;
+      try {
+        const r = await fetch("/api/comment", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user: myNick, text: clean }),
+        });
+        const d = await r.json();
+        if (!r.ok) {
+          chatInput.value = clean;
+          alert(d.detail || "发弹幕太快啦，稍等一秒哦~");
+          return;
+        }
+        pollState();
+      } catch {
+        chatInput.value = clean;
+      } finally {
+        sendBtn.disabled = false;
+      }
+    }
+
+    chatForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      sendComment(chatInput.value);
+    });
+
+    for (const chip of document.querySelectorAll(".quick-chip")) {
+      chip.addEventListener("click", () => sendComment(chip.dataset.msg));
+    }
+
+    document.getElementById("nickBtn").addEventListener("click", () => {
+      const n = prompt("设置你在直播间的昵称（小雅会亲口叫你的名字哦）：", myNick);
+      if (n && n.trim()) {
+        myNick = n.trim().slice(0, 10);
+        document.getElementById("myNickLabel").textContent = myNick;
+        try { localStorage.setItem("dy_nick", myNick); } catch {}
+      }
+    });
+
+    document.getElementById("followBtn").addEventListener("click", (e) => {
+      const b = e.currentTarget;
+      b.classList.toggle("done");
+      b.textContent = b.classList.contains("done") ? "已关注" : "关注";
+      spawnHeart(true);
+    });
+
+    function spawnHeart(sendApi = false) {
+      const el = document.createElement("div");
+      el.className = "float-heart";
+      const icons = ["💖", "❤️", "💕", "💗", "✨"];
+      el.textContent = icons[Math.floor(Math.random() * icons.length)];
+      el.style.setProperty("--dx", `${Math.floor(Math.random() * 32 - 16)}px`);
+      heartsLayer.appendChild(el);
+      setTimeout(() => el.remove(), 1550);
+      if (sendApi) {
+        likesNumEl.textContent = String((parseInt(likesNumEl.textContent, 10) || 1314) + 1);
+        fetch("/api/like", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ count: 1 }),
+        }).catch(() => {});
+      }
+    }
+    document.getElementById("likeBtn").addEventListener("click", () => spawnHeart(true));
+
+    document.getElementById("giftOpenBtn").addEventListener("click", () => {
+      if (!audioUnlocked) unlockAudio();
+      giftDrawer.classList.toggle("open");
+    });
+    document.getElementById("giftCloseBtn").addEventListener("click", () => {
+      giftDrawer.classList.remove("open");
+    });
+
+    for (const g of document.querySelectorAll(".gift-card")) {
+      g.addEventListener("click", async () => {
+        if (!audioUnlocked) unlockAudio();
+        giftDrawer.classList.remove("open");
+        turboPollUntil = Date.now() + 14000;
+        for (let i = 0; i < 5; i++) setTimeout(() => spawnHeart(false), i * 110);
+        try {
+          await fetch("/api/gift", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              user: myNick,
+              gift_name: g.dataset.gift,
+              gift_icon: g.dataset.icon,
+            }),
+          });
+          pollState();
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>
