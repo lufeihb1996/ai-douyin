@@ -27,6 +27,7 @@ SRV_LOG = BASE / "server.log"
 CF_LOG = BASE / "cloudflared.log"
 OLLAMA_LOG = BASE / "ollama.log"
 SERVER_PID = BASE / "server.pid"
+CF_PID = BASE / "cloudflared.pid"
 NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 os.environ["PYTHONUNBUFFERED"] = "1"
 os.environ["HF_XET_HIGH_PERFORMANCE"] = "1"
@@ -301,7 +302,30 @@ def launch_server() -> subprocess.Popen:
     return proc
 
 
+def stop_previous_tunnel() -> None:
+    if not CF_PID.is_file():
+        return
+    try:
+        pid = int(CF_PID.read_text().strip())
+        pd = Path(f"/proc/{pid}")
+        if b"cloudflared" not in (pd / "cmdline").read_bytes():
+            return
+        os.kill(pid, signal.SIGTERM)
+        for _ in range(30):
+            if not pd.exists():
+                return
+            time.sleep(0.1)
+        if pd.exists() and b"cloudflared" in (pd / "cmdline").read_bytes():
+            os.kill(pid, signal.SIGKILL)
+            time.sleep(0.3)
+    except (OSError, ValueError):
+        pass
+    finally:
+        CF_PID.unlink(missing_ok=True)
+
+
 def launch_tunnel() -> tuple[subprocess.Popen, str]:
+    stop_previous_tunnel()
     binary = ensure_cloudflared()
     token = get_secret("CF_TUNNEL_TOKEN") if PUBLIC_URL.strip() else ""
     if PUBLIC_URL.strip() and not token:
@@ -310,8 +334,10 @@ def launch_tunnel() -> tuple[subprocess.Popen, str]:
     cmd += ["run", "--token", token] if token else ["--url", f"http://127.0.0.1:{PORT}"]
     with CF_LOG.open("w", encoding="utf-8") as log:
         proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    CF_PID.write_text(str(proc.pid), encoding="utf-8")
     for _ in range(40):
         if proc.poll() is not None:
+            CF_PID.unlink(missing_ok=True)
             raise RuntimeError("隧道启动失败：" + CF_LOG.read_text(errors="replace")[-1500:])
         text = CF_LOG.read_text(errors="replace")
         if token and "Registered tunnel connection" in text:
@@ -321,6 +347,7 @@ def launch_tunnel() -> tuple[subprocess.Popen, str]:
             return proc, m.group(0)
         time.sleep(1)
     proc.terminate()
+    CF_PID.unlink(missing_ok=True)
     raise RuntimeError("等待隧道链接超时，请检查 cloudflared.log。")
 
 
