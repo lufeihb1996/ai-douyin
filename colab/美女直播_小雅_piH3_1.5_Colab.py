@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""小雅美女互动直播间：将本文件全部复制到 Colab G4 代码单元格运行。"""
+"""小雅美女互动直播间：将本文件全部复制到 Colab G4（96GB）或 A100（80GB High-RAM）代码单元格运行。"""
 from __future__ import annotations
 import json
 import os
@@ -90,23 +90,33 @@ def ensure_dependencies() -> None:
         stderr=subprocess.DEVNULL,
     )
 
-    probe = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "import lakonlab, av, fastapi, uvicorn; "
-            "from lakonlab.ops.sol_attn import get_sol_attn_backend; "
-            "b = get_sol_attn_backend(); print('SOL:', b); "
-            "assert b in ('cute_sm90', 'cute_sm100', 'cute_sm120')",
-        ],
-        capture_output=True,
-        text=True,
+    sm_major = int(
+        subprocess.check_output(
+            [sys.executable, "-c", "import torch; print(torch.cuda.get_device_capability(0)[0])"],
+            text=True,
+        ).strip()
     )
+    need_cute_sol = sm_major >= 9
+
+    probe_code = (
+        "import lakonlab, av, fastapi, uvicorn; "
+        "from lakonlab.ops.sol_attn import get_sol_attn_backend; "
+        "b = get_sol_attn_backend(); print('SOL:', b)"
+    )
+    if need_cute_sol:
+        probe_code += "; assert b in ('cute_sm90', 'cute_sm100', 'cute_sm120')"
+
+    probe = subprocess.run([sys.executable, "-c", probe_code], capture_output=True, text=True)
     if probe.returncode == 0:
         print(f"✅ 推理加速环境已就绪（{probe.stdout.strip()}）", flush=True)
         return
 
-    print("📦 首次安装依赖（nvidia-cutlass-dsl[cu13] + LakonLab[sol] + FastAPI）...", flush=True)
+    print(
+        "📦 首次安装依赖（"
+        + ("nvidia-cutlass-dsl[cu13] + LakonLab[sol]" if need_cute_sol else "A100 INT8 + LakonLab")
+        + " + FastAPI）...",
+        flush=True,
+    )
     if not (LAKON_DIR / ".git").is_dir():
         _run(["git", "clone", "--depth", "1", "https://github.com/Lakonik/LakonLab.git", str(LAKON_DIR)])
 
@@ -149,23 +159,37 @@ def ensure_dependencies() -> None:
     cuda_ver = subprocess.check_output(
         [sys.executable, "-c", "import torch; print(torch.version.cuda or '')"], text=True
     ).strip()
-    if cuda_ver.startswith("13."):
-        _run([
-            sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check",
-            "--no-build-isolation", "nvidia-cutlass-dsl[cu13]", "-e", f"{LAKON_DIR}[sol]",
-        ])
+    if need_cute_sol:
+        if cuda_ver.startswith("13."):
+            _run([
+                sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check",
+                "--no-build-isolation", "nvidia-cutlass-dsl[cu13]", "-e", f"{LAKON_DIR}[sol]",
+            ])
+        else:
+            _run([
+                sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check",
+                "--no-build-isolation", "-e", f"{LAKON_DIR}[sol]",
+            ])
     else:
         _run([
             sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check",
-            "--no-build-isolation", "-e", f"{LAKON_DIR}[sol]",
+            "--no-build-isolation", "-e", str(LAKON_DIR),
         ])
+        subprocess.run(
+            [
+                sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check",
+                "--only-binary=:all:", "sageattention",
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
 
     subprocess.run(
         [sys.executable, "-m", "pip", "uninstall", "-y", "torchao"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    print("✅ 全部 GPU/Sol-Attn 依赖安装验证完成！", flush=True)
+    print("✅ 全部 GPU 推理依赖安装验证完成！", flush=True)
 
 
 def ensure_cloudflared() -> str:
@@ -191,12 +215,12 @@ def read_json(url: str, timeout: float = 8.0) -> dict:
 
 def check_gpu() -> None:
     if not sys.platform.startswith("linux"):
-        raise RuntimeError("这份脚本用于 Colab Linux GPU 单元格，请将全文复制到 Colab G4 运行。")
+        raise RuntimeError("这份脚本用于 Colab Linux GPU 单元格，请将全文复制到 Colab G4 或 A100（80GB）运行。")
     r = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"], capture_output=True, text=True, check=True)
     gpu = r.stdout.strip().splitlines()[0]
     print("GPU:", gpu, flush=True)
-    if float(gpu.rsplit(",", 1)[-1].strip()) < 80 * 1024:
-        raise RuntimeError("此模型常驻配置需要大显存 GPU，请选择 Colab G4（96GB）。")
+    if float(gpu.rsplit(",", 1)[-1].strip()) < 75 * 1024:
+        raise RuntimeError("此模型常驻配置需要至少 80GB 显存，请选择 Colab G4（96GB）或 A100（80GB High-RAM）。")
 
 
 def sync_repo() -> None:

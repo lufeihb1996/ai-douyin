@@ -226,7 +226,14 @@ class DouyinRenderEngine:
         props = torch.cuda.get_device_properties(0)
         self.gpu_name = props.name
         self.vram_total_gib = props.total_memory / 1024**3
+        sm_cap = torch.cuda.get_device_capability(0)
+        quant_type = "fp8" if sm_cap >= (8, 9) else "int8"
         sol_backend = get_sol_attn_backend()
+        print(
+            f"[RenderEngine] GPU={self.gpu_name} SM={sm_cap[0]}.{sm_cap[1]} "
+            f"VRAM={self.vram_total_gib:.1f}GiB quant={quant_type} sol={sol_backend}",
+            flush=True,
+        )
 
         self.phase = "loading_models"
         self.phase_detail = "小雅正在准备直播间画面..."
@@ -248,7 +255,7 @@ class DouyinRenderEngine:
 
         self.phase_detail = "小雅正在调试镜头灯光..."
         base_pipe.text_encoder.requires_grad_(False)
-        quantize_frozen_linears(base_pipe.text_encoder, exclude_keys=["lm_head"])
+        quantize_frozen_linears(base_pipe.text_encoder, exclude_keys=["lm_head"], type=quant_type)
         base_pipe.text_encoder.to("cuda")
         _install_qwen_vision_cache(base_pipe.text_encoder)
         torch.cuda.empty_cache()
@@ -284,24 +291,33 @@ class DouyinRenderEngine:
         quantize_frozen_linears(
             pipe.transformer,
             exclude_keys=["lora", "adaln_proj", "norm_out", "proj_out", "dwd_linear_head"],
+            type=quant_type,
         )
         pipe.transformer.to("cuda")
         pipe.vae.to("cuda")
+        # pi-H3 1.5 DWD outputs pixels directly via color_encoder; the 3D video VAE decoder is never called.
+        if hasattr(pipe.vae, "decoder"):
+            pipe.vae.decoder.to("cpu")
         pipe.audio_vae.to("cuda")
         _install_vae_encode_cache(pipe.vae)
         del base_pipe
         torch.cuda.empty_cache()
 
+        dense_backend = default_attention_backend("dense")
+        varlen_backend = default_attention_backend("varlen")
         set_attention_backends(
             pipe.transformer,
-            backend=default_attention_backend("dense"),
-            overrides={"self.dwd_pixel_refiner": default_attention_backend("varlen")},
+            backend=dense_backend,
+            overrides={"self.dwd_pixel_refiner": varlen_backend},
         )
         if sol_backend in ("cute_sm90", "cute_sm100", "cute_sm120"):
             short_backend = default_attention_backend("short")
             for block in pipe.transformer.transformer_blocks[2:]:
                 block.attn.set_processor(MiniMaxH3SolAttnProcessor())
                 block.attn.set_attention_backend(short_backend)
+            print(f"[RenderEngine] Attention: Sol-Attn ({sol_backend}, short={short_backend}, refiner={varlen_backend})", flush=True)
+        else:
+            print(f"[RenderEngine] Attention: Dense ({dense_backend}, refiner={varlen_backend})", flush=True)
 
         color_encoder = RGBColorEncoder(
             use_affine_norm=True, mean=(-0.03, -0.088, -0.188), std=(0.458, 0.448, 0.45)
