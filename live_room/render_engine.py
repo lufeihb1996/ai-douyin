@@ -343,6 +343,9 @@ class DouyinRenderEngine:
 
         self.phase = "loading_brain"
         self.phase_detail = "马上进入直播间..."
+        import gc
+        gc.collect()
+        torch.cuda.empty_cache()
         self.brain.load_on_gpu()
         self.vram_used_gib = torch.cuda.memory_allocated() / 1024**3
         print(f"[RenderEngine] All models resident in VRAM: {self.vram_used_gib:.2f} / {self.vram_total_gib:.1f} GiB", flush=True)

@@ -242,7 +242,7 @@ class StreamerBrain:
         if self._probe_ollama():
             self.use_ollama = True
             try:
-                _ = self._query_ollama("观众「阿杰」发弹幕：晚上好小雅", timeout=90.0)
+                _ = self._query_ollama("观众「阿杰」发弹幕：晚上好小雅", timeout=180.0)
                 print(f"[StreamerBrain] Connected to native CUDA {self.ollama_model} (Qwen3-30B-A3B-Instruct-2507)!", flush=True)
                 return
             except Exception as exc:
@@ -261,7 +261,8 @@ class StreamerBrain:
         )
         model.eval()
         model.requires_grad_(False)
-        quantize_frozen_linears(model, exclude_keys=["lm_head"])
+        qtype = "fp8" if torch.cuda.get_device_capability(0) >= (8, 9) else "int8"
+        quantize_frozen_linears(model, exclude_keys=["lm_head"], type=qtype)
         self.model = model.to("cuda")
         torch.cuda.empty_cache()
 
