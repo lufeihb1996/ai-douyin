@@ -228,6 +228,15 @@ class DouyinRenderEngine:
         self.vram_total_gib = props.total_memory / 1024**3
         sm_cap = torch.cuda.get_device_capability(0)
         quant_type = "fp8" if sm_cap >= (8, 9) else "int8"
+        if quant_type == "int8":
+            try:
+                from lakonlab.ops.quant import quant as _lq_mod
+                if hasattr(_lq_mod, "_int8_mm_kernel") and hasattr(_lq_mod._int8_mm_kernel, "keys"):
+                    # Avoid 10-15s Triton autotune re-benchmarking every time comment token length `m` changes by 1 token.
+                    _lq_mod._int8_mm_kernel.keys = ["n", "k"]
+                    print("[RenderEngine] Patched Triton _int8_mm_kernel autotune keys -> ['n', 'k']", flush=True)
+            except Exception as exc:
+                print(f"[RenderEngine] INT8 autotune key patch skipped: {exc}", flush=True)
         sol_backend = get_sol_attn_backend()
         print(
             f"[RenderEngine] GPU={self.gpu_name} SM={sm_cap[0]}.{sm_cap[1]} "
